@@ -9,9 +9,9 @@
   <array>
     <string>/usr/bin/env</string>
     <string>node</string>
-    <string>HOME_DIR/claude-usage/bin/claude-usage.mjs</string>
-    <string>--watch</string>
+    <string>HOME_DIR/claude-usage/bin/claude-usage-monitor.mjs</string>
     <string>--config-dir</string><string>HOME_DIR/.claude-0</string>
+    <string>--threshold</string><string>95</string>
     <string>--on-pause</string><string>WORKSPACE/.coordination/bin/handoff-state.sh claude-0 pause</string>
     <string>--on-resume</string><string>WORKSPACE/.coordination/bin/handoff-state.sh claude-0 resume</string>
   </array>

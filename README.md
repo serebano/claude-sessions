@@ -50,7 +50,7 @@ The script finds the workspace via `$CLAUDE_SESSIONS_ROOT`, or else the parent d
 Any monitor that can run a command on pause and resume works:
 
 ```sh
-claude-usage --watch --config-dir ~/.claude-0 \
+node ~/claude-usage/bin/claude-usage-monitor.mjs --config-dir ~/.claude-0 --threshold 95 \
   --on-pause  ".coordination/bin/handoff-state.sh claude-0 pause" \
   --on-resume ".coordination/bin/handoff-state.sh claude-0 resume"
 ```
