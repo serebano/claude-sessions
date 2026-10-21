@@ -1,0 +1,8 @@
+.DS_Store
+*.tmp
+*.tmp.*
+.coordination/sessions/*
+!.coordination/sessions/.gitkeep
+.coordination/handoffs/live/*.md
+!.coordination/handoffs/live/README.md
+!.coordination/handoffs/live/example.md

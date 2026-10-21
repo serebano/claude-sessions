@@ -1,0 +1,16 @@
+# ~/.config/systemd/user/claude-usage@.service
+# One instance per session: systemctl --user enable --now claude-usage@claude-0
+# Edit the paths. %i is the session name (also the config dir name under $HOME).
+[Unit]
+Description=Usage monitor for %i, stamps pause/resume into the handoff file
+
+[Service]
+Environment=CLAUDE_SESSIONS_ROOT=%h/work
+ExecStart=/usr/bin/env node %h/claude-usage/bin/claude-usage.mjs --watch \
+  --config-dir %h/.%i \
+  --on-pause "%h/work/.coordination/bin/handoff-state.sh %i pause" \
+  --on-resume "%h/work/.coordination/bin/handoff-state.sh %i resume"
+Restart=always
+
+[Install]
+WantedBy=default.target

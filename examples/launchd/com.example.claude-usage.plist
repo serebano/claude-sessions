@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Use absolute paths. One agent per session. Copy to ~/Library/LaunchAgents/, edit the paths and
+     session name, then: launchctl load ~/Library/LaunchAgents/com.example.claude-usage.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.example.claude-usage</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/env</string>
+    <string>node</string>
+    <string>HOME_DIR/claude-usage/bin/claude-usage.mjs</string>
+    <string>--watch</string>
+    <string>--config-dir</string><string>HOME_DIR/.claude-0</string>
+    <string>--on-pause</string><string>WORKSPACE/.coordination/bin/handoff-state.sh claude-0 pause</string>
+    <string>--on-resume</string><string>WORKSPACE/.coordination/bin/handoff-state.sh claude-0 resume</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>CLAUDE_SESSIONS_ROOT</key><string>WORKSPACE</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict>
+</plist>
