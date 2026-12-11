@@ -19,9 +19,9 @@ From your workspace root:
 ```sh
 KIT=/path/to/claude-sessions
 mkdir -p .claude/skills .coordination
-cp -R "$KIT/.claude/skills/resume-session" .claude/skills/
+cp -R "$KIT/.claude/skills/resume-session" "$KIT/.claude/skills/list-sessions" .claude/skills/
 cp -R "$KIT/.coordination/handoffs" "$KIT/.coordination/sessions" .coordination/
-mkdir -p .coordination/bin && cp "$KIT/bin/handoff-state.sh" .coordination/bin/
+mkdir -p .coordination/bin && cp "$KIT/bin/handoff-state.sh" "$KIT/bin/list-sessions.mjs" .coordination/bin/
 cat "$KIT/templates/AGENTS.md" >> AGENTS.md
 ```
 
@@ -71,10 +71,13 @@ Prefix every task title (and its handoff block, session-file heading and helper 
 ## Layout
 
 ```
-.claude/skills/resume-session/SKILL.md   the skill
+.claude/skills/resume-session/SKILL.md   the resume skill
+.claude/skills/list-sessions/SKILL.md    which sessions to resume (/list-sessions)
 .coordination/handoffs/live/             protocol (README.md) + example.md
 .coordination/sessions/                  one file per session + log.md
+.coordination/sessions/paused/           <account>.md lists written at each pause
 bin/handoff-state.sh                     pause/resume stamping
+bin/list-sessions.mjs                    print an account's paused-sessions list
 templates/AGENTS.md                      team rules to append
 examples/                                launchd + systemd wiring
 test/handoff-state.test.sh               sh test/handoff-state.test.sh

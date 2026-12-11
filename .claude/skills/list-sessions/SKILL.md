@@ -1,0 +1,27 @@
+---
+name: list-sessions
+description: Show which sessions of an account were running or paused and how to resume each in another account. Use when the user says "/list-sessions <account>", "list sessions <account>", "which sessions do I resume", or after a pause or usage-limit stop.
+---
+
+# list-sessions
+
+Argument: the account (config-dir) name, e.g. `claude3` or `claude-3`. No argument: list the accounts that have a paused list.
+
+Run from the workspace root:
+
+    node .coordination/bin/list-sessions.mjs <account>
+
+Show the user the table it prints (session, role/lane, state at pause, handoff file, resume command) and the
+"Handoff freshness now" lines, concisely. End with the exact commands to type in the new account: one
+`/resume-session <name>` per session that was working.
+
+## Writing the list (main session, at EVERY pause)
+
+When the user pauses the sessions of an account, or the account hits a usage limit, its main session writes
+`.coordination/sessions/paused/<account>.md` (overwrite each time):
+
+1. List the live sessions (Claude Code: `ListAgents`; otherwise the `.coordination/sessions/*.md` files).
+2. One row per session: name, role/lane, state at pause, handoff file, resume command (`/resume-session <name>`).
+3. A header with when and why it paused, the account's limit/reset if known, and how to resume in another account.
+
+Template: `.coordination/sessions/paused/example.md`.
