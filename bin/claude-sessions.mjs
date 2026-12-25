@@ -54,23 +54,32 @@ function fromPausedList(root, src) {
   }
   return rows.length ? rows : null;
 }
-function fromTranscripts(root, src) {
+const slugOf = (dir) => dir.replace(/[^A-Za-z0-9]/g, '-');
+// Every named session of the account in ANY folder: name -> the folder it was started in (newest transcript wins).
+// Claude Code keeps transcripts per start folder, so a session of another repository is not under the workspace.
+function sessionFolders(src) {
   const base = path.join(accountDir(src), 'projects');
-  const slug = root.replace(/[^A-Za-z0-9]/g, '-');
-  const dir = path.join(base, slug);
-  if (!fs.existsSync(dir)) return null;
   const since = Date.now() - 14 * 86400e3;
   const seen = new Map();
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
-    const p = path.join(dir, f);
-    const m = fs.statSync(p).mtimeMs;
-    if (m < since) continue;
-    const fd = fs.openSync(p, 'r'); const buf = Buffer.alloc(262144);
-    const head = buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, 0)).toString(); fs.closeSync(fd);
-    const name = head.match(/"type":"custom-title","customTitle":"([A-Za-z0-9._-]+)"/)?.[1];
-    if (name && (name === src || name.startsWith(`${src}-`)) && (seen.get(name) || 0) < m) seen.set(name, m);
+  for (const d of fs.existsSync(base) ? fs.readdirSync(base, { withFileTypes: true }) : []) {
+    if (!d.isDirectory()) continue;
+    for (const f of fs.readdirSync(path.join(base, d.name)).filter((x) => x.endsWith('.jsonl'))) {
+      const p = path.join(base, d.name, f);
+      const { mtimeMs: m, size } = fs.statSync(p);
+      if (m < since) continue;
+      const fd = fs.openSync(p, 'r'); const buf = Buffer.alloc(262144);
+      const part = (at) => buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, at)).toString();
+      const head = part(0); const tail = size > buf.length ? part(size - buf.length) : head; fs.closeSync(fd);
+      // A renamed session counts under its last name.
+      const titles = (t) => [...t.matchAll(/"type":"custom-title","customTitle":"([A-Za-z0-9._-]+)"/g)].map((x) => x[1]);
+      const name = titles(tail).pop() || titles(head).pop();
+      if (!name || (name !== src && !name.startsWith(`${src}-`)) || (seen.get(name)?.m || 0) >= m) continue;
+      // The start folder is the one the transcript folder is named after; a later "cd" must not win.
+      const cwds = [...`${head}\n${tail}`.matchAll(/"cwd":("(?:[^"\\]|\\.)*")/g)].map((x) => { try { return JSON.parse(x[1]); } catch { return null; } }).filter(Boolean);
+      seen.set(name, { m, cwd: cwds.find((c) => slugOf(c) === d.name) || null });
+    }
   }
-  return seen.size ? [...seen.keys()].sort().map((name) => ({ name, resume: name })) : null;
+  return seen;
 }
 
 // ---- resume-all ----
@@ -91,7 +100,8 @@ function resumeAll(args) {
 
   let origin = 'paused list';
   let rows = fromPausedList(root, src);
-  if (!rows) { rows = fromTranscripts(root, src); origin = 'transcripts of the last 14 days'; }
+  const folders = sessionFolders(src);
+  if (!rows && folders.size) { rows = [...folders.keys()].sort().map((name) => ({ name, resume: name })); origin = 'transcripts of the last 14 days'; }
   if (!rows) die(`No sessions of ${src} found for ${root}: no .coordination/sessions/paused/${src}.md and no named transcripts.`);
 
   // A detached session must never wait at a question nobody sees.
@@ -99,7 +109,8 @@ function resumeAll(args) {
   const settings = json(path.join(dir, 'settings.json')) || {};
   const problems = [];
   if (!state?.oauthAccount) problems.push(`${dir} is not signed in: open Claude Code there once and sign in.`);
-  if (state?.projects?.[root]?.hasTrustDialogAccepted !== true) problems.push(`the folder ${root} is not trusted in ${me} yet: open Claude Code there once and accept it.`);
+  const trusted = (d) => state?.projects?.[d]?.hasTrustDialogAccepted === true;
+  if (!trusted(root)) problems.push(`the folder ${root} is not trusted in ${me} yet: open Claude Code there once and accept it.`);
   if (bypass && settings.skipDangerousModePermissionPrompt !== true) problems.push(`bypass permissions was never accepted in ${me}: run "claude-sessions install --bypass-permissions" or accept it once.`);
   if (spawnSync('which', ['screen']).status !== 0) problems.push('"screen" is not installed.');
   const dry = flags.has('--dry-run');
@@ -110,6 +121,7 @@ function resumeAll(args) {
   // The new sessions must not inherit this session's own identity.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE/.test(k)));
   env.CLAUDE_CONFIG_DIR = dir;
+  env.CLAUDE_SESSIONS_ROOT = root; // a session in another folder still finds the handoffs
 
   const role = (r) => (r.name === src ? 'main' : r.name.slice(r.name.startsWith(`${src}-`) ? src.length + 1 : 0));
   const unknown = roles.filter((x) => !rows.some((r) => role(r) === x || r.name === x));
@@ -119,24 +131,29 @@ function resumeAll(args) {
     const what = role(r);
     if (roles.length && !roles.includes(what) && !roles.includes(r.name)) continue;
     const name = `${me}-${what}`;
-    if (what === 'main' && !flags.has('--include-main') && !roles.includes('main')) { out.push([r.name, me === name ? name : `${me}-main`, `this session: /resume-session ${r.resume}`]); continue; }
-    if (isRunning(name)) { out.push([r.name, name, 'runs already']); continue; }
-    if (dry) { out.push([r.name, name, 'would start']); continue; }
-    const prompt = `You are ${name}. Use the resume-session skill for ${r.resume} (its old session name: ${r.name}). The user moved all sessions of ${src} to this account, so ${r.name} counts as handed over even if its process is still alive. Then tell ${me}-main in one line what you took over and your next step.`;
+    const was = (folders.get(r.name) || folders.get(r.resume))?.cwd || root;
+    const gone = !fs.existsSync(was);
+    const cwd = gone ? root : was;
+    const push = (state) => out.push([r.name, name, cwd, gone ? `${state} (its folder ${was} is gone)` : state]);
+    if (what === 'main' && !flags.has('--include-main') && !roles.includes('main')) { out.push([r.name, me === name ? name : `${me}-main`, process.cwd(), `this session: /resume-session ${r.resume}`]); continue; }
+    if (isRunning(name)) { push('runs already'); continue; }
+    if (!trusted(cwd)) { push(`FAILED: folder not trusted in ${me} yet: open Claude Code there once and accept it, then run this again`); continue; }
+    if (dry) { push('would start'); continue; }
+    const prompt = `You are ${name}. Use the resume-session skill for ${r.resume} (its old session name: ${r.name}). The user moved all sessions of ${src} to this account, so ${r.name} counts as handed over even if its process is still alive. ${cwd === root ? '' : `You work in ${cwd}, as the old session did: follow the instructions of that folder. The handoff files (.coordination/) are in ${root}. `}Then tell ${me}-main in one line what you took over and your next step.`;
     const cmd = ['claude', ...(bypass ? ['--dangerously-skip-permissions'] : []), '--name', name, '--remote-control', name, prompt];
-    const res = spawnSync('screen', ['-dmS', name, ...cmd], { cwd: root, env, encoding: 'utf8' });
-    out.push([r.name, name, res.status === 0 ? 'started' : `FAILED: ${(res.stderr || res.stdout || res.error || '').toString().trim().slice(0, 120)}`]);
+    const res = spawnSync('screen', ['-dmS', name, ...cmd], { cwd, env, encoding: 'utf8' });
+    push(res.status === 0 ? 'started' : `FAILED: ${(res.stderr || res.stdout || res.error || '').toString().trim().slice(0, 120)}`);
     spawnSync('sleep', [process.env.CLAUDE_SESSIONS_PAUSE || '6']);
   }
   if (!dry) {
     const now = spawnSync('screen', ['-ls'], { env, encoding: 'utf8' }).stdout;
-    for (const o of out) if (o[2] === 'started' && !now.includes(`.${o[1]}\t`)) o[2] = 'FAILED: ended at once (try it by hand to see why)';
+    for (const o of out) if (o[3].startsWith('started') && !now.includes(`.${o[1]}\t`)) o[3] = 'FAILED: ended at once (try it by hand to see why)';
   }
   console.log(`claude-sessions ${version(KIT)} · ${src} -> ${me} · from the ${origin} · bypass permissions ${bypass ? 'ON' : 'OFF'} · Remote Control ON\n`);
-  console.log('| Old session | New session | State |\n|---|---|---|');
+  console.log('| Old session | New session | Folder | State |\n|---|---|---|---|');
   out.forEach((o) => console.log(`| ${o.join(' | ')} |`));
   console.log('\nLook into one: screen -r <new session> (leave with Ctrl-A, then D).');
-  if (out.some((o) => o[2].startsWith('FAILED'))) process.exitCode = 1;
+  if (out.some((o) => o[3].startsWith('FAILED'))) process.exitCode = 1;
 }
 
 // ---- install and version ----

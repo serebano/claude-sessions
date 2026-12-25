@@ -13,7 +13,7 @@ Run from the workspace root:
     node ~/.claude-sessions/current/bin/claude-sessions.mjs resume-all <arguments>
 
 It reads the same list as `/list-sessions <account>` (or, without one, the names in that account's own transcripts), starts each session
-in its own `screen` in THIS account as `<this account>-<role>`, with Remote Control on, and tells it to run `/resume-session <old name>`.
+in its own `screen`, in the FOLDER the old session worked in, in THIS account as `<this account>-<role>`, with Remote Control on, and tells it to run `/resume-session <old name>`.
 What runs already is skipped, so it can be run again. `--dry-run` starts nothing.
 
 Then:

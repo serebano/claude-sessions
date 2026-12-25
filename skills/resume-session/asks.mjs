@@ -40,7 +40,8 @@ function transcripts() {
   const slug = (process.env.CLAUDE_SESSIONS_ROOT ?? process.cwd()).replace(/[^A-Za-z0-9]/g, "-");
   const files = [];
   for (const d of readdirSync(root)) {
-    if (!d.startsWith(slug)) continue;
+    // a named session may have run in any folder; an account name means this workspace only
+    if ((!session && !d.startsWith(slug)) || !statSync(join(root, d)).isDirectory()) continue;
     for (const f of readdirSync(join(root, d))) {
       if (!f.endsWith(".jsonl")) continue;
       const p = join(root, d, f);
@@ -50,6 +51,7 @@ function transcripts() {
       files.push({ p, m: mt });
     }
   }
+  if (!files.length) { console.error(`no transcript of ${target} since ${new Date(since).toISOString()} in ${root}`); process.exit(1); }
   return files.sort((a, b) => a.m - b.m).map((x) => x.p);
 }
 

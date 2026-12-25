@@ -6,13 +6,24 @@
 // then the live State:/Updated: line of every handoff file the list names, so you know which
 // sessions to resume in another account with `/resume-session <name>`.
 //
-// Workspace root: $CLAUDE_SESSIONS_ROOT, else two levels above this file (.coordination/bin/ -> root).
+// Workspace root: $CLAUDE_SESSIONS_ROOT, else two levels above this file (.coordination/bin/ -> root), else the
+// nearest parent of the current folder with .coordination/, else the workspace saved by `claude-sessions install`.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = process.env.CLAUDE_SESSIONS_ROOT
-  || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+function findRoot() {
+  const has = (d) => fs.existsSync(path.join(d, '.coordination'));
+  const copied = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  if (has(copied)) return copied;
+  for (let d = process.cwd(); d !== path.dirname(d); d = path.dirname(d)) if (has(d)) return d;
+  try {
+    const home = process.env.CLAUDE_SESSIONS_HOME || os.homedir();
+    return JSON.parse(fs.readFileSync(path.join(home, '.claude-sessions/config.json'), 'utf8')).workspace || copied;
+  } catch { return copied; }
+}
+const root = process.env.CLAUDE_SESSIONS_ROOT || findRoot();
 const dir = path.join(root, '.coordination/sessions/paused');
 const arg = (process.argv[2] || '').trim();
 const known = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)) : [];

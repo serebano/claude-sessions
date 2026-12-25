@@ -12,7 +12,7 @@ printf '| 1 | claude0-main | m | . | . | `/resume-session claude0-main` |\n| 2 |
 cat > "$tmp/bin/screen" <<X
 #!/bin/sh
 [ "\$1" = -ls ] && { cat "$tmp/ls" 2>/dev/null; exit 0; }
-printf '%s\n' "\$@" "ENV=\${CLAUDE_CONFIG_DIR:-} ID=\${CLAUDE_CODE_SESSION_ID:-none}" ---- >> "$tmp/calls"; printf '1.%s\t(Detached)\n' "\$2" >> "$tmp/ls"
+printf '%s\n' "\$@" "PWD=\$(pwd -P) ROOT=\${CLAUDE_SESSIONS_ROOT:-}" "ENV=\${CLAUDE_CONFIG_DIR:-} ID=\${CLAUDE_CODE_SESSION_ID:-none}" ---- >> "$tmp/calls"; printf '1.%s\t(Detached)\n' "\$2" >> "$tmp/ls"
 X
 chmod +x "$tmp/bin/screen"
 export CLAUDE_SESSIONS_HOME="$tmp" CLAUDE_SESSIONS_ROOT="$ws" CLAUDE_SESSIONS_PAUSE=0 PATH="$tmp/bin:$PATH" CLAUDE_CODE_SESSION_ID=parent
@@ -23,7 +23,7 @@ run install >/dev/null || fail install
 run version | grep -q "All 3 accounts have $(cat "$here/VERSION")" || fail "all accounts the same"
 [ -f "$tmp"/.claude-sessions/replaced/*/claude0/resume-session/SKILL.md ] || fail "old skill must be kept"
 grep -q skipDangerous "$tmp/.claude-7/settings.json" && fail "bypass must stay off by default"
-run resume-all claude-0 --dry-run | grep -q 'claude7-billing | would start' || fail dry-run
+run resume-all claude-0 --dry-run | grep -q "claude7-billing | $ws | would start" || fail dry-run
 [ -f "$tmp/calls" ] && fail "dry run must start nothing"
 run resume-all claude0 billing >/dev/null || fail "start one"
 grep -q -- --remote-control "$tmp/calls" || fail "remote control"
@@ -31,7 +31,7 @@ grep -q dangerously "$tmp/calls" && fail "bypass without the user's choice"
 grep -q "ENV=$tmp/.claude-7 ID=none" "$tmp/calls" || fail "own identity leaked"
 run install --bypass-permissions >/dev/null; rm "$tmp/calls"
 out=$(run resume-all claude0) || fail "start all"
-echo "$out" | grep -q 'claude0-mini | claude7-mini | started' || fail "name from the list"
+echo "$out" | grep -q "claude0-mini | claude7-mini | $ws | started" || fail "name from the list"
 grep -q 'resume-session skill for claude0-miniapp' "$tmp/calls" || fail "handoff from the list"
 grep -q dangerously "$tmp/calls" || fail "saved bypass choice"
 grep -q 'claude7-main$' "$tmp/calls" && fail "main must not be started"
@@ -40,7 +40,19 @@ run resume-all claude0 nobody >/dev/null 2>&1 && fail "unknown role"
 run resume-all claude7 >/dev/null 2>&1 && fail "same account"
 rm "$ws/.coordination/sessions/paused/claude0.md"; slug=$(echo "$ws" | sed 's/[^A-Za-z0-9]/-/g'); mkdir -p "$tmp/.claude-0/projects/$slug"
 echo '{"type":"custom-title","customTitle":"claude0-seo","sessionId":"x"}' > "$tmp/.claude-0/projects/$slug/a.jsonl"
-run resume-all claude0 --dry-run | grep -q 'claude7-seo | would start' || fail "list from transcripts"
+run resume-all claude0 --dry-run | grep -q "claude7-seo | $ws | would start" || fail "list from transcripts"
+# a session that ran in another folder starts there again, and its messages are found from the workspace
+other="$tmp/other_repo"; mkdir -p "$other"; oslug=$(echo "$other" | sed 's/[^A-Za-z0-9]/-/g'); mkdir -p "$tmp/.claude-0/projects/$oslug"
+printf '{"type":"custom-title","customTitle":"claude0-tools","sessionId":"y"}\n{"type":"user","cwd":"%s/sub","message":{"content":"x"}}\n{"type":"user","timestamp":"2026-01-01T00:00:00Z","cwd":"%s","message":{"role":"user","content":"hello tools"}}\n' "$other" "$other" > "$tmp/.claude-0/projects/$oslug/b.jsonl"
+run resume-all claude0 tools >/dev/null 2>&1 && fail "untrusted folder must not start"
+run resume-all claude0 --dry-run 2>&1 | grep -q 'claude7-seo.*would start' || fail "one untrusted folder must not stop the others"
+printf '{"oauthAccount":{"accountUuid":"x"},"projects":{"%s":{"hasTrustDialogAccepted":true},"%s":{"hasTrustDialogAccepted":true}}}' "$ws" "$other" > "$tmp/.claude-7/.claude.json"
+printf '| 1 | claude0-tools | t | . | . | `/resume-session claude0-tools` |\n' > "$ws/.coordination/sessions/paused/claude0.md"
+rm "$tmp/calls"; run resume-all claude0 tools | grep -q "claude7-tools | $other | started" || fail "folder in the table"
+grep -q "PWD=$other ROOT=$ws" "$tmp/calls" || fail "session must start in its own folder"
+HOME="$tmp" node "$here/skills/resume-session/asks.mjs" claude0-tools | grep -q 'hello tools' || fail "asks from another folder"
+HOME="$tmp" node "$here/skills/resume-session/asks.mjs" claude0-nobody >/dev/null 2>&1 && fail "asks must say when nothing is found"
+rm -r "$other"; run resume-all claude0 --dry-run | grep -q "claude7-tools | $ws | would start (its folder $other is gone)" || fail "folder gone"
 rm "$tmp/.claude-7/skills/list-sessions"; run version >/dev/null && fail "difference must be seen"
 [ "$(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$here/.claude-plugin/plugin.json")" = "$(cat "$here/VERSION")" ] || fail "plugin.json and VERSION differ"
 echo "ok claude-sessions"
