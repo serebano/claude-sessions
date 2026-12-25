@@ -9,11 +9,11 @@ Argument: the account (config-dir) name, e.g. `claude3` or `claude-3`. No argume
 
 Run from the workspace root:
 
-    node .coordination/bin/list-sessions.mjs <account>
+    node ~/.claude-sessions/current/bin/list-sessions.mjs <account>
 
 Show the user the table it prints (session, role/lane, state at pause, handoff file, resume command) and the
 "Handoff freshness now" lines, concisely. End with the exact commands to type in the new account: one
-`/resume-session <name>` per session that was working.
+`/resume-session <name>` per session that was working, or `/resume-all-sessions <account>` for all of them at once.
 
 ## Writing the list (main session, at EVERY pause)
 

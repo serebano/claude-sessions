@@ -2,7 +2,7 @@
 
 A small kit that lets several Claude Code sessions (separate config dirs such as `~/.claude-0` ... `~/.claude-6`, optionally Codex too) work in **one workspace as a team**, and lets any session **resume another's in-flight work** when it pauses, for example on a usage limit.
 
-Plain files and one skill. No daemon, no service, no dependencies beyond POSIX `sh`.
+Plain files and three skills. No daemon, no service, no dependencies beyond POSIX `sh`.
 
 ## Why
 
@@ -12,20 +12,39 @@ Parallel sessions collide: two edit the same branch, three start heavy builds, o
 - a per-session **handoff file** that is complete enough for a stranger to continue the work;
 - a **`/resume-session <name>`** skill that takes over those tasks safely (with a lock).
 
-## Install (2 minutes)
-
-From your workspace root:
+## Install and update
 
 ```sh
-KIT=/path/to/claude-sessions
-mkdir -p .claude/skills .coordination
-cp -R "$KIT/.claude/skills/resume-session" "$KIT/.claude/skills/list-sessions" .claude/skills/
-cp -R "$KIT/.coordination/handoffs" "$KIT/.coordination/sessions" .coordination/
-mkdir -p .coordination/bin && cp "$KIT/bin/handoff-state.sh" "$KIT/bin/list-sessions.mjs" .coordination/bin/
-cat "$KIT/templates/AGENTS.md" >> AGENTS.md
+git clone https://github.com/serebano/claude-sessions && cd claude-sessions   # later: git pull
+node bin/claude-sessions.mjs install
 ```
 
-For the skill to be available in every session, keep `.claude/skills/` in the workspace (all sessions started there see it), or copy it to each `~/.claude-N/skills/`.
+This copies the version into `~/.claude-sessions/versions/<version>` and links the three skills into **every** account on the machine (`~/.claude`, `~/.claude-0`, `~/.claude-1`, ...). All accounts share the same files, so they can't drift apart. A skill folder of the same name that was there before is kept in `~/.claude-sessions/replaced/`.
+
+Check it any time (exit code 1 when an account differs):
+
+```sh
+node ~/.claude-sessions/current/bin/claude-sessions.mjs version
+```
+
+New workspace: copy `.coordination/` and append `templates/AGENTS.md` to your `AGENTS.md`. For pausing by a usage monitor also copy `bin/handoff-state.sh` to `.coordination/bin/`.
+
+It is also a Claude Code plugin (`.claude-plugin/plugin.json`); installed that way the commands carry the plugin's name in front.
+
+## Move all sessions to another account
+
+In the new account, from the workspace:
+
+```
+/resume-all-sessions claude0            # all of them
+/resume-all-sessions claude0 billing seo # only these
+```
+
+Each old session starts again as `<new account>-<role>` in its own `screen`, with **Remote Control on** (you see it in the Claude app), and takes over with `/resume-session <old name>`. What runs already is skipped. The list is the one of `/list-sessions claude0`; without it, the names come from the old account's transcripts of the last 14 days.
+
+**Permission prompts.** By default the new sessions ask as usual. `--bypass` starts them with `--dangerously-skip-permissions`: no prompt at all, every command runs. To make that your saved choice, for every account on the machine: `node bin/claude-sessions.mjs install --bypass-permissions` (a copy of each changed `settings.json` is kept). Use it only on a machine and with content you trust.
+
+Needs `screen` (on macOS by default), Node, a signed-in account and a workspace folder that was opened there once.
 
 ## Usage
 
