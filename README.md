@@ -44,7 +44,7 @@ Each old session starts again as `<new account>-<role>` in its own `screen`, wit
 
 **Permission prompts.** By default the new sessions ask as usual. `--bypass` starts them with `--dangerously-skip-permissions`: no prompt at all, every command runs. To make that your saved choice, for every account on the machine: `node bin/claude-sessions.mjs install --bypass-permissions` (a copy of each changed `settings.json` is kept). Use it only on a machine and with content you trust.
 
-Needs `screen` (on macOS by default), Node, a signed-in account and a workspace folder that was opened there once. Each session starts in the folder its old session was started in; another folder than the workspace must also have been opened (trusted) once in the new account.
+Needs `screen` (on macOS by default), Node, a signed-in account and a workspace folder that was opened there once. Every command shows a session as `name (its folder)`. Each session starts in the folder its old session was started in; another folder than the workspace must also have been opened (trusted) once in the new account.
 
 ## Usage
 

@@ -16,6 +16,8 @@ It reads the same list as `/list-sessions <account>` (or, without one, the names
 in its own `screen`, in the FOLDER the old session worked in, in THIS account as `<this account>-<role>`, with Remote Control on, and tells it to run `/resume-session <old name>`.
 What runs already is skipped, so it can be run again. `--dry-run` starts nothing.
 
+**Always write a session as `name (its folder)`**, in tables, reports and messages to other sessions, e.g. `claude0-billing (~/work/shop)`. The scripts print it that way; never drop the folder.
+
 Then:
 1. Show the user its table, short, in their language. A `STOP:` line says what is missing; tell the user that one step.
 2. If the old account had a main session (`<account>-main` or `<account>`): this session takes it over itself, with the resume-session skill.

@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join, basename } from "node:path";
 import { homedir } from "node:os";
+import { show, transcriptFolder } from "../../bin/session-folders.mjs";
 
 const args = process.argv.slice(2);
 const target = args.find((a) => !a.startsWith("--"));
@@ -69,7 +70,9 @@ function clean(t) {
 const out = [];
 for (const p of transcripts()) {
   const asks = []; const summaries = []; let lastAssistant = null; let title = null;
-  for (const line of readFileSync(p, "utf8").split("\n")) {
+  const body = readFileSync(p, "utf8");
+  const folder = transcriptFolder(p, body);
+  for (const line of body.split("\n")) {
     if (!line.trim()) continue;
     let e; try { e = JSON.parse(line); } catch { continue; }
     if (e.type === "custom-title") title = e.customTitle;
@@ -109,12 +112,12 @@ for (const p of transcripts()) {
   }
   const seen = new Set();
   const uniq = asks.filter((a) => { const k = a.text; if (seen.has(k)) return false; seen.add(k); return true; });
-  out.push({ transcript: p, title, asks: uniq, summaries, lastAssistant });
+  out.push({ transcript: p, title, folder, asks: uniq, summaries, lastAssistant });
 }
 
 if (asJson) { console.log(JSON.stringify(out, null, 1)); process.exit(0); }
 for (const t of out) {
-  console.log(`\n=== ${basename(t.transcript)}${t.title ? ` (${t.title})` : ""} — ${t.asks.length} owner message(s), ${t.summaries.length} compaction summary(ies)`);
+  console.log(`\n=== ${show(t.title || "unnamed session", t.folder)} · ${basename(t.transcript)} — ${t.asks.length} owner message(s), ${t.summaries.length} compaction summary(ies)`);
   for (const s of t.summaries) console.log(`\n--- compaction summary ${s.at}\n${s.text}`);
   for (const a of t.asks) console.log(`\n[${a.at}]${a.midTurn ? " (mid-turn)" : ""} ${a.text}`);
   if (t.lastAssistant) console.log(`\n--- last assistant text ${t.lastAssistant.at}\n${t.lastAssistant.text}`);

@@ -15,13 +15,15 @@ Show the user the table it prints (session, role/lane, state at pause, handoff f
 "Handoff freshness now" lines, concisely. End with the exact commands to type in the new account: one
 `/resume-session <name>` per session that was working, or `/resume-all-sessions <account>` for all of them at once.
 
+**Always write a session as `name (its folder)`**, in tables, reports and messages to other sessions, e.g. `claude0-billing (~/work/shop)`. The scripts print it that way; never drop the folder.
+
 ## Writing the list (main session, at EVERY pause)
 
 When the user pauses the sessions of an account, or the account hits a usage limit, its main session writes
 `.coordination/sessions/paused/<account>.md` (overwrite each time):
 
 1. List the live sessions (Claude Code: `ListAgents`; otherwise the `.coordination/sessions/*.md` files).
-2. One row per session: name, role/lane, state at pause, handoff file, resume command (`/resume-session <name>`).
+2. One row per session: name (its folder), role/lane, state at pause, handoff file, resume command (`/resume-session <name>`).
 3. A header with when and why it paused, the account's limit/reset if known, and how to resume in another account.
 
 Template: `.coordination/sessions/paused/example.md`.
