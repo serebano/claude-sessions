@@ -2,6 +2,7 @@
 // claude-sessions: one command line for the kit. Node only, no dependencies.
 //   resume-all <account> [role ...] [--dry-run] [--bypass|--no-bypass] [--include-main]
 //   install [--bypass-permissions]     put this version into every account (~/.claude, ~/.claude-N)
+//   burn | report | tune | live        where the usage goes, the hourly report, the settings (see README)
 //   version [--json]                   the version each account really has; exit 1 when they differ
 // Workspace root: $CLAUDE_SESSIONS_ROOT, else the nearest parent of the current folder with .coordination/.
 import fs from 'node:fs';
@@ -9,11 +10,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { tune, live } from './tune.mjs';
 import { HOME, accountDir, bare, sessionFolders, show } from './session-folders.mjs';
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STORE = path.join(HOME, '.claude-sessions');
-const SKILLS = ['list-sessions', 'resume-session', 'resume-all-sessions'];
+const SKILLS = ['list-sessions', 'resume-session', 'resume-all-sessions', 'save-usage'];
+const AGENTS = ['lookup', 'builder', 'checker', 'designer'];
 const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 const json = (p) => { try { return JSON.parse(read(p)); } catch { return null; } };
 const die = (m, code = 1) => { console.error(m); process.exit(code); };
@@ -22,7 +25,7 @@ const version = (dir) => (read(path.join(dir, 'VERSION')) || '').trim() || null;
 // "claude0", "claude-0" and "~/.claude-0" are one account; "claude" is ~/.claude.
 const label = (dir) => path.basename(dir).replace(/^\./, '').replace(/^claude-(\d+)$/, 'claude$1');
 const accounts = () => fs.readdirSync(HOME)
-  .filter((d) => /^\.claude(-\d+)?$/.test(d) && fs.statSync(path.join(HOME, d)).isDirectory())
+  .filter((d) => /^\.claude(-\d+)?$/.test(d) && fs.statSync(path.join(HOME, d), { throwIfNoEntry: false })?.isDirectory())
   .sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map((d) => path.join(HOME, d));
 
 function workspace() {
@@ -145,7 +148,7 @@ function install(args) {
   if (fs.realpathSync(KIT) !== (fs.existsSync(dest) ? fs.realpathSync(dest) : null)) {
     fs.rmSync(dest, { recursive: true, force: true });
     fs.mkdirSync(dest, { recursive: true });
-    for (const f of ['VERSION', 'LICENSE', 'README.md', 'bin', 'skills', 'templates']) fs.cpSync(path.join(KIT, f), path.join(dest, f), { recursive: true });
+    for (const f of ['VERSION', 'LICENSE', 'README.md', 'bin', 'skills', 'agents', 'templates']) fs.cpSync(path.join(KIT, f), path.join(dest, f), { recursive: true });
   }
   const current = path.join(STORE, 'current');
   fs.rmSync(`${current}.new`, { force: true });
@@ -157,14 +160,23 @@ function install(args) {
   const ws = workspace(); if (fs.existsSync(path.join(ws, '.coordination'))) cfg.workspace = ws;
   fs.writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  for (const acc of accounts()) {
+  // One broken account must not keep the others from the update.
+  for (const acc of accounts()) try {
     const skills = path.join(acc, 'skills'); fs.mkdirSync(skills, { recursive: true });
     for (const s of SKILLS) {
       const link = path.join(skills, s); const to = path.join(current, 'skills', s);
       const st = fs.lstatSync(link, { throwIfNoEntry: false });
       if (st?.isSymbolicLink()) fs.unlinkSync(link);
-      else if (st) { const keep = path.join(STORE, 'replaced', stamp, label(acc)); fs.mkdirSync(keep, { recursive: true }); fs.renameSync(link, path.join(keep, s)); }
+      else if (st) { const keep = path.join(STORE, 'replaced', stamp, label(acc)); fs.mkdirSync(keep, { recursive: true }); fs.renameSync(link, path.join(keep, s)); console.error(`${label(acc)}: your own skill "${s}" was moved to ${keep}`); }
       fs.symlinkSync(to, link);
+    }
+    // Agent names are common words: a file of the user's own stays, ours is not forced in.
+    const agents = path.join(acc, 'agents'); fs.mkdirSync(agents, { recursive: true });
+    for (const a of AGENTS) {
+      const link = path.join(agents, `${a}.md`); const st = fs.lstatSync(link, { throwIfNoEntry: false });
+      if (st && !(st.isSymbolicLink() && fs.readlinkSync(link).startsWith(STORE))) { console.error(`${label(acc)}: your own agent "${a}" was kept`); continue; }
+      if (st) fs.unlinkSync(link);
+      fs.symlinkSync(path.join(current, 'agents', `${a}.md`), link);
     }
     if (args.includes('--bypass-permissions')) {
       const p = path.join(acc, 'settings.json'); const raw = read(p); const set = raw ? json(p) : {};
@@ -175,7 +187,7 @@ function install(args) {
         fs.writeFileSync(p, `${JSON.stringify(set, null, 2)}\n`);
       }
     }
-  }
+  } catch (e) { console.error(`${label(acc)}: NOT updated: ${e.message}`); }
   return showVersion([]);
 }
 function showVersion(args) {
@@ -190,13 +202,20 @@ function showVersion(args) {
       v = version(path.resolve(fs.realpathSync(p), '../..')) || v;
       if (hashDir(p) !== want[s]) miss.push(`${s} differs`);
     }
-    return { account: label(acc), version: v || 'none', state: miss.length ? miss.join(', ') : 'same' };
+    const own = [];
+    for (const a of AGENTS) {
+      const p = path.join(acc, 'agents', `${a}.md`); const st = fs.lstatSync(p, { throwIfNoEntry: false });
+      if (!st) miss.push(`agent ${a} missing`);
+      else if (!(st.isSymbolicLink() && fs.readlinkSync(p).startsWith(STORE))) own.push(a);
+      else if (!fs.existsSync(p)) miss.push(`agent ${a} missing`);
+    }
+    return { account: label(acc), version: v || 'none', state: miss.length ? miss.join(', ') : 'same', own };
   });
   const same = rows.length > 0 && rows.every((r) => r.state === 'same' && r.version === latest);
   if (args.includes('--json')) console.log(JSON.stringify({ version: latest, same, accounts: rows }, null, 1));
   else {
     console.log(`claude-sessions ${latest}\n\n| Account | Version | Files |\n|---|---|---|`);
-    rows.forEach((r) => console.log(`| ${r.account} | ${r.version} | ${r.state} |`));
+    rows.forEach((r) => console.log(`| ${r.account} | ${r.version} | ${r.state}${r.own.length ? ` (own agent: ${r.own.join(', ')})` : ''} |`));
     console.log(same ? `\nAll ${rows.length} accounts have ${latest}.` : '\nNOT the same everywhere: run "claude-sessions install".');
   }
   process.exitCode = same ? 0 : 1;
@@ -205,5 +224,8 @@ function showVersion(args) {
 const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === 'resume-all') resumeAll(rest);
 else if (cmd === 'install') install(rest);
+else if (cmd === 'tune') tune(rest);
+else if (cmd === 'live') live(rest);
+else if (cmd === 'burn' || cmd === 'report') process.exitCode = spawnSync(process.execPath, [path.join(KIT, 'bin', `${cmd}.mjs`), ...rest], { stdio: 'inherit' }).status ?? 1;
 else if (cmd === 'version' || cmd === '--version') showVersion(rest);
-else die('usage: claude-sessions resume-all <account> [role ...] [--dry-run] | install [--bypass-permissions] | version [--json]', 2);
+else die('usage: claude-sessions resume-all <account> [role ...] [--dry-run] | install [--bypass-permissions] | version [--json] | burn [account] | report | tune <account|all> | live <account>', 2);

@@ -11,3 +11,4 @@ Several agents (Claude Code sessions with separate config dirs, Codex, ...) work
 7. **Leave things better.** If you find a stale lock, an orphaned process or a broken shared check, fix it or file an issue, and add one line to `.coordination/sessions/log.md` saying what you saw and what you did.
 
 - **At every pause, write the sessions list.** When the user pauses an account's sessions or it hits a usage limit, its main session writes `.coordination/sessions/paused/<account>.md` (one row per session: name, role, state, handoff file, `/resume-session <name>`). The user reads it with `/list-sessions <account>`.
+- **Work fast on little usage.** Follow `.coordination/WORK-RULES.md`: few big steps, messages only when the other must act, routine work to an agent with its model named, one checker before it ships.
