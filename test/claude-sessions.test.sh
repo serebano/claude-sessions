@@ -69,4 +69,5 @@ printf '| 1 | claude0-tools (~/other_repo) | t | . | . | `/resume-session claude
 rm -r "$other"; run resume-all claude0 --dry-run | grep -q "claude0-tools (~/other_repo) | claude7-tools (~/ws) | would start (the old folder is gone)" || fail "folder gone"
 rm "$tmp/.claude-7/skills/list-sessions"; run version >/dev/null && fail "difference must be seen"
 [ "$(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$here/.claude-plugin/plugin.json")" = "$(cat "$here/VERSION")" ] || fail "plugin.json and VERSION differ"
+(cd "$here" && unset CLAUDE_SESSIONS_ROOT && run install >/dev/null 2>&1) || true; grep -q "\"workspace\": \"$ws\"" "$tmp/.claude-sessions/config.json" || fail "installing from the clone must keep the workspace"
 echo "ok claude-sessions"
