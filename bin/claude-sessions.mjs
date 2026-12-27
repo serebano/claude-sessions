@@ -157,7 +157,8 @@ function install(args) {
   const cfgPath = path.join(STORE, 'config.json');
   const cfg = json(cfgPath) || {};
   if (args.includes('--bypass-permissions')) cfg.bypassPermissions = true;
-  const ws = workspace(); if (fs.existsSync(path.join(ws, '.coordination'))) cfg.workspace = ws;
+  // The kit's own clone has a .coordination too, but it is not where the sessions work.
+  const ws = workspace(); if (fs.existsSync(path.join(ws, '.coordination')) && fs.realpathSync(ws) !== fs.realpathSync(KIT)) cfg.workspace = ws;
   fs.writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   // One broken account must not keep the others from the update.
