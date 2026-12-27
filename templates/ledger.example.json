@@ -1,0 +1,7 @@
+[
+  { "id": "A1", "area": "website", "ask": "The sign-up form shows a clear error when the email is taken", "state": "IN_WORK", "owner": "claude-1" },
+  { "id": "A2", "area": "website", "ask": "The pricing page loads in under one second", "state": "LIVE", "owner": "claude-1" },
+  { "id": "B1", "area": "billing", "ask": "Invoices can be downloaded as PDF", "state": "NOT_STARTED", "owner": "" },
+  { "id": "B2", "area": "billing", "ask": "A failed payment is retried once", "state": "WAITS_OWNER", "owner": "claude-2" },
+  { "id": "C1", "area": "rules", "ask": "Every session writes its handoff before a pause", "state": "DONE", "owner": "claude-0" }
+]

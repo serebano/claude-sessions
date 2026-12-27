@@ -2,7 +2,9 @@
 
 A small kit that lets several Claude Code sessions (separate config dirs such as `~/.claude-0` ... `~/.claude-6`, optionally Codex too) work in **one workspace as a team**, and lets any session **resume another's in-flight work** when it pauses, for example on a usage limit.
 
-Plain files and three skills. No daemon, no service, no dependencies beyond POSIX `sh`.
+It also shows **where their usage goes** and makes it last.
+
+Plain files, four skills and four agents. No daemon, no service, no dependencies beyond POSIX `sh`.
 
 ## Why
 
@@ -19,7 +21,7 @@ git clone https://github.com/serebano/claude-sessions && cd claude-sessions   # 
 node bin/claude-sessions.mjs install
 ```
 
-This copies the version into `~/.claude-sessions/versions/<version>` and links the three skills into **every** account on the machine (`~/.claude`, `~/.claude-0`, `~/.claude-1`, ...). All accounts share the same files, so they can't drift apart. A skill folder of the same name that was there before is kept in `~/.claude-sessions/replaced/`.
+This copies the version into `~/.claude-sessions/versions/<version>` and links the four skills and the four agents into **every** account on the machine (`~/.claude`, `~/.claude-0`, `~/.claude-1`, ...). All accounts share the same files, so they can't drift apart. A skill folder of the same name that was there before is kept in `~/.claude-sessions/replaced/`; an agent file of your own with the same name stays in use. Sessions that are open during the update may need a restart to see new skills and agents.
 
 Check it any time (exit code 1 when an account differs):
 
@@ -45,6 +47,20 @@ Each old session starts again as `<new account>-<role>` in its own `screen`, wit
 **Permission prompts.** By default the new sessions ask as usual. `--bypass` starts them with `--dangerously-skip-permissions`: no prompt at all, every command runs. To make that your saved choice, for every account on the machine: `node bin/claude-sessions.mjs install --bypass-permissions` (a copy of each changed `settings.json` is kept). Use it only on a machine and with content you trust.
 
 Needs `screen` (on macOS by default), Node, a signed-in account and a workspace folder that was opened there once. Every command shows a session as `name (its folder)`. Each session starts in the folder its old session was started in; another folder than the workspace must also have been opened (trusted) once in the new account.
+
+## Make the usage last
+
+Type `/save-usage` in the main session, or use the parts (`cs` = `node ~/.claude-sessions/current/bin/claude-sessions.mjs`):
+
+| Command | What it does |
+|---|---|
+| `cs burn claude0 --hours=24` | Where the usage goes: re-reading, cache, output; per session, model and context size; what started the turns. Only reads transcripts |
+| `cs tune claude0` (or `all`) | Compacts contexts at a window of 220k (a little before it is full) instead of far later. `--dry-run` shows it, `--undo` puts the old values back. For sessions started from now on |
+| `cs tune claude0 --ultracode=on --workflow-size=small` | Workflows on every real task, small ones. More thorough, and uses **more** |
+| `cs live claude0 --compact=220k --ultracode=on` | The same in sessions that already run (`--effort-up`: one effort level higher, this session only). Skips a session where a question or a draft is open. The window is also saved for later sessions; `tune --undo` knows the old one |
+| `cs report --save` | Coloured progress report: % per area, usage %, change since the last one. Data: `.coordination/ledger/`, see `templates/ledger.example.json` |
+
+`templates/WORK-RULES.md` holds the ten rules for the sessions themselves. In the half day they come from, 14 sessions spent 44 % of the cost (at API list price) on re-reading their own context, 36 % on writing it to the cache and 20 % on the work, and messages between sessions started most of the turns. Your numbers will differ: measure before and after.
 
 ## Usage
 
@@ -78,6 +94,8 @@ node ~/claude-usage/bin/claude-usage-monitor.mjs --config-dir ~/.claude-0 --thre
 
 ## Model routing
 
+The four agents carry model and effort with them: `lookup` (Haiku, low), `builder` (Sonnet, high), `checker` (Opus, high), `designer` (Fable, high). `lookup` and `checker` get only Read, Grep, Glob and Bash. That matters for the usage too: in one account with many connectors every agent started at about 65k tokens, mostly the list of tools. If yours has many, copy `builder` and `designer` to the project's `.claude/agents/` and add `disallowedTools: mcp__<server>, ...` for the servers they never need.
+
 Prefix every task title (and its handoff block, session-file heading and helper label) with the model that runs it, e.g. `Sonnet 5.5 · Rebase the docs lane`. A resumer then re-launches each helper on the same model. Route to the cheapest model that does the job well, and escalate one tier only if it fails or turns out riskier:
 
 | Model | Use for |
@@ -90,16 +108,15 @@ Prefix every task title (and its handoff block, session-file heading and helper 
 ## Layout
 
 ```
-.claude/skills/resume-session/SKILL.md   the resume skill
-.claude/skills/list-sessions/SKILL.md    which sessions to resume (/list-sessions)
-.coordination/handoffs/live/             protocol (README.md) + example.md
-.coordination/sessions/                  one file per session + log.md
-.coordination/sessions/paused/           <account>.md lists written at each pause
-bin/handoff-state.sh                     pause/resume stamping
-bin/list-sessions.mjs                    print an account's paused-sessions list
-templates/AGENTS.md                      team rules to append
-examples/                                launchd + systemd wiring
-test/handoff-state.test.sh               sh test/handoff-state.test.sh
+skills/                     resume-session, list-sessions, resume-all-sessions, save-usage
+agents/                     lookup, builder, checker, designer
+bin/claude-sessions.mjs     resume-all, install, version, burn, report, tune, live
+bin/handoff-state.sh        pause/resume stamping
+templates/AGENTS.md         team rules to append
+templates/WORK-RULES.md     how sessions work fast on little usage
+.coordination/              handoff protocol, session files, paused lists
+examples/                   launchd + systemd wiring
+test/                       sh test/<name>.test.sh
 ```
 
 ## License
