@@ -24,6 +24,7 @@ When the user pauses the sessions of an account, or the account hits a usage lim
 
 1. List the live sessions (Claude Code: `ListAgents`; otherwise the `.coordination/sessions/*.md` files).
 2. One row per session: name (its folder), role/lane, state at pause, handoff file, resume command (`/resume-session <name>`).
-3. A header with when and why it paused, the account's limit/reset if known, and how to resume in another account.
+3. Codex tasks that run or wait for a check: the output of `node ~/.claude-sessions/current/bin/claude-sessions.mjs codex status`, and the scripts of the project if it has its own.
+4. A header with when and why it paused, the account's limit/reset if known, and how to resume in another account.
 
 Template: `.coordination/sessions/paused/example.md`.

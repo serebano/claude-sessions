@@ -34,6 +34,7 @@ Paths are relative to the workspace root (the directory holding `.coordination/`
 5. **Re-verify, then continue.** The world moved while the target was paused. For each block, read the live state first (PR head, CI result, labels, merge queue, issue state, any production check) and only then do the `Next:` step.
    - Re-launch any helper with the model named in the block title, and give it the block's text plus what you verified.
    - Pure waiting (CI, queue) needs no strong model: use a cheap model or a background watcher.
+   - Blocks titled `Codex ...`: run `node ~/.claude-sessions/current/bin/claude-sessions.mjs codex status` and follow "Connect" in the work-with-codex skill. Such a task runs on without its session: take it over, don't start it again.
 6. **Follow the workspace rules.** The team rules in `AGENTS.md` apply: one heavy run, the ship queue, never stash/reset dirty lanes, other sessions' lanes need their owner's OK.
 7. **Finish or hand back.** Mark blocks `done` when verified. When the target wakes up it reads its file, sees your takeover and leaves those blocks alone. Message it if it should take a task back.
 8. **Report to the owner, briefly:** what you took over, the state you found for each task, what you did next, and the asks that had no handoff block.
