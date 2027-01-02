@@ -4,7 +4,9 @@ A small kit that lets several Claude Code sessions (separate config dirs such as
 
 It also shows **where their usage goes** and makes it last.
 
-Plain files, four skills and four agents. No daemon, no service, no dependencies beyond POSIX `sh`.
+Codex can work along as a **second team**: Claude plans, checks and integrates, Codex builds in parallel behind a wall.
+
+Plain files, five skills and four agents. No daemon, no service, no dependencies beyond POSIX `sh`.
 
 ## Why
 
@@ -21,7 +23,7 @@ git clone https://github.com/serebano/claude-sessions && cd claude-sessions   # 
 node bin/claude-sessions.mjs install
 ```
 
-This copies the version into `~/.claude-sessions/versions/<version>` and links the four skills and the four agents into **every** account on the machine (`~/.claude`, `~/.claude-0`, `~/.claude-1`, ...). All accounts share the same files, so they can't drift apart. A skill folder of the same name that was there before is kept in `~/.claude-sessions/replaced/`; an agent file of your own with the same name stays in use. Sessions that are open during the update may need a restart to see new skills and agents.
+This copies the version into `~/.claude-sessions/versions/<version>` and links the five skills and the four agents into **every** account on the machine (`~/.claude`, `~/.claude-0`, `~/.claude-1`, ...). All accounts share the same files, so they can't drift apart. A skill folder of the same name that was there before is kept in `~/.claude-sessions/replaced/`; an agent file of your own with the same name stays in use. Sessions that are open during the update may need a restart to see new skills and agents.
 
 Check it any time (exit code 1 when an account differs):
 
@@ -47,6 +49,34 @@ Each old session starts again as `<new account>-<role>` in its own `screen`, wit
 **Permission prompts.** By default the new sessions ask as usual. `--bypass` starts them with `--dangerously-skip-permissions`: no prompt at all, every command runs. To make that your saved choice, for every account on the machine: `node bin/claude-sessions.mjs install --bypass-permissions` (a copy of each changed `settings.json` is kept). Use it only on a machine and with content you trust.
 
 Needs `screen` (on macOS by default), Node, a signed-in account and a workspace folder that was opened there once. Every command shows a session as `name (its folder)`. Each session starts in the folder its old session was started in; another folder than the workspace must also have been opened (trusted) once in the new account.
+
+**Same folder, other sign-in.** With one config dir, type `/login` in your window and then:
+
+```
+/resume-all-sessions here            # every live background session goes on, with its conversation
+/resume-all-sessions here --fresh    # from the handoff files, with an empty context: cheaper on the new account
+```
+
+Sessions keep the old sign-in until they start again. The first turn of a long conversation on a new account pays for its whole context once; `--fresh` avoids that.
+
+## Work together with Codex
+
+Type `/work-with-codex`, or move everything and connect it in one go: `/resume-all-sessions claude0 --codex`. To make it your saved choice: `node bin/claude-sessions.mjs install --codex`.
+
+| Command (`cs codex ...`) | What it does |
+|---|---|
+| `check` | Installed, signed in, usage left, how many tasks at once |
+| `copy <copy> --repo <path> --ref <branch>` | A clone of its own on a new branch; it cannot push |
+| `start <task> --copy <copy> --file <brief.md> --effort medium` | Starts the task. It runs by itself, also when the Claude session ends |
+| `status`, `wait <task>`, `answer <task>` | What runs; one command that ends when a task ends; answer, commits and changed files |
+| `start <new> --continue <task> --file <findings.md>` | Repairs in the same conversation |
+| `take <task> --owner <me>`, `stop <task>` | Take over a task of another session; end one |
+
+All accounts of one user share the work room (`~/.claude-sessions/codex`, or `install --codex-room=/path`), so after a change of account the new session sees the running tasks and reads their answers. Rules of your project for every brief: `.coordination/codex-rules.md`.
+
+**The wall (macOS).** Codex reads and writes its own copy; your home folder, other folders, local ports, Docker, keys in the environment, AppleScript, `ssh`, `sudo` and the keychain tool are closed. Its own sign-in folder and the internet stay open, and the programs of the system can be read: it keeps a willing helper in its place, it is not made for hostile code. Give more to read with `--read <folder>`. On Linux Codex's own sandbox is used; it protects writing, not reading.
+
+Requests for permission always get a "no": nobody watches such a task. How to share the work, write a brief and check an answer is in `skills/work-with-codex/SKILL.md`.
 
 ## Make the usage last
 
@@ -108,9 +138,10 @@ Prefix every task title (and its handoff block, session-file heading and helper 
 ## Layout
 
 ```
-skills/                     resume-session, list-sessions, resume-all-sessions, save-usage
+skills/                     resume-session, list-sessions, resume-all-sessions, save-usage, work-with-codex
 agents/                     lookup, builder, checker, designer
-bin/claude-sessions.mjs     resume-all, install, version, burn, report, tune, live
+bin/claude-sessions.mjs     resume-all, codex, install, version, burn, report, tune, live
+bin/codex.mjs               tasks for Codex
 bin/handoff-state.sh        pause/resume stamping
 templates/AGENTS.md         team rules to append
 templates/WORK-RULES.md     how sessions work fast on little usage

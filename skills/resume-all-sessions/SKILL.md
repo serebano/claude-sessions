@@ -1,12 +1,12 @@
 ---
 name: resume-all-sessions
-description: Start all sessions of another account again in this account, each with its own name, Remote Control on and no permission prompts if the user chose that. Use when the user says "/resume-all-sessions claude0", "resume all sessions of claude0", "start all sessions from claude0 here", or moves to a new account. Also answers which version of claude-sessions the accounts have.
+description: Start all sessions of another account again in this account (or the sessions of this folder after /login with another account), if wanted with Codex connected, each with its own name, Remote Control on and no permission prompts if the user chose that. Use when the user says "/resume-all-sessions claude0", "resume all sessions of claude0", "start all sessions from claude0 here", or moves to a new account. Also answers which version of claude-sessions the accounts have.
 user-invocable: true
 ---
 
 # resume-all-sessions
 
-Argument: the account the sessions ran in until now, e.g. `claude0` (also `claude-0`). More words = only these roles, e.g. `claude0 billing seo`.
+Argument: the account the sessions ran in until now, e.g. `claude0` (also `claude-0`), or `here` when this same folder was signed in to another account with `/login`. More words = only these roles, e.g. `claude0 billing seo`.
 
 Run from the workspace root:
 
@@ -17,6 +17,10 @@ in its own `screen`, in the FOLDER the old session worked in, in THIS account as
 What runs already is skipped, so it can be run again. `--dry-run` starts nothing.
 
 **Always write a session as `name (its folder)`**, in tables, reports and messages to other sessions, e.g. `claude0-billing (~/work/shop)`. The scripts print it that way; never drop the folder.
+
+**`here`**: sessions that run keep the old sign-in until they start again. `resume-all here` starts each live background session again with its conversation; `--fresh` starts it from its handoff files (small context, cheaper). Run `--dry-run` first and show the user the list. The user's own windows: `/login` in each. Without `/login` first it changes nothing useful: check `claude auth status` against what the user said. It restarts sessions, so use it only when the user asked for the move.
+
+**`--codex`** (or the saved choice): the sessions are told that Codex helps. After the move load the work-with-codex skill, run its "Connect" steps and take over the running tasks.
 
 Then:
 1. Show the user its table, short, in their language. A `STOP:` line says what is missing; tell the user that one step.

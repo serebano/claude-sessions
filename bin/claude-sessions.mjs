@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // claude-sessions: one command line for the kit. Node only, no dependencies.
-//   resume-all <account> [role ...] [--dry-run] [--bypass|--no-bypass] [--include-main]
-//   install [--bypass-permissions]     put this version into every account (~/.claude, ~/.claude-N)
+//   resume-all <account> [role ...] [--dry-run] [--bypass|--no-bypass] [--include-main] [--codex|--no-codex]
+//   install [--bypass-permissions] [--codex] [--codex-room=<folder>]
+//                                      put this version into every account (~/.claude, ~/.claude-N)
+//   resume-all here [role ...] [--fresh]   the same folder after /login with another account
+//   codex ...                          give work to Codex (see codex.mjs)
 //   burn | report | tune | live        where the usage goes, the hourly report, the settings (see README)
 //   version [--json]                   the version each account really has; exit 1 when they differ
 // Workspace root: $CLAUDE_SESSIONS_ROOT, else the nearest parent of the current folder with .coordination/.
@@ -11,11 +14,12 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tune, live } from './tune.mjs';
+import { codex, ROOM } from './codex.mjs';
 import { HOME, accountDir, bare, sessionFolders, show } from './session-folders.mjs';
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STORE = path.join(HOME, '.claude-sessions');
-const SKILLS = ['list-sessions', 'resume-session', 'resume-all-sessions', 'save-usage'];
+const SKILLS = ['list-sessions', 'resume-session', 'resume-all-sessions', 'save-usage', 'work-with-codex'];
 const AGENTS = ['lookup', 'builder', 'checker', 'designer'];
 const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 const json = (p) => { try { return JSON.parse(read(p)); } catch { return null; } };
@@ -55,16 +59,20 @@ function fromPausedList(root, src) {
 // ---- resume-all ----
 function resumeAll(args) {
   const flags = new Set(args.filter((a) => a.startsWith('--')));
-  const known = ['--dry-run', '--bypass', '--no-bypass', '--include-main'];
+  const known = ['--dry-run', '--bypass', '--no-bypass', '--include-main', '--codex', '--no-codex', '--fresh'];
   for (const f of flags) if (!known.includes(f)) die(`unknown option ${f}`);
   const [srcArg, ...roles] = args.filter((a) => !a.startsWith('--'));
-  if (!srcArg) die('usage: resume-all <account> [role ...] [--dry-run] [--bypass|--no-bypass] [--include-main]');
+  if (!srcArg) die('usage: resume-all <account>|here [role ...] [--dry-run] [--bypass|--no-bypass] [--codex|--no-codex] [--include-main] [--fresh]');
+  const withCodex = flags.has('--no-codex') ? false : flags.has('--codex') || (json(path.join(STORE, 'config.json')) || {}).codex === true;
+  const helper = withCodex ? ` Codex helps with the work: use the work-with-codex skill (claude-sessions codex status shows what it does now, its work room is ${ROOM}).` : '';
+  if (srcArg === 'here') { resumeHere(roles, flags, helper); return; }
+  if (flags.has('--fresh')) die('--fresh goes with "here" only: another account always starts from the handoff files');
   const src = srcArg.replace(/^claude-(\d+)$/, 'claude$1');
   if (!/^claude[A-Za-z0-9._-]*$/.test(src)) die(`"${srcArg}" is not an account name (claude0, claude-3, claude)`);
   const root = workspace();
   const dir = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(HOME, '.claude'));
   const me = label(dir);
-  if (me === src) die(`You are in ${src} itself. Open Claude Code in the account the sessions should move to and run it there.`);
+  if (me === src) die(`You are in ${src} itself. Open Claude Code in the account the sessions should move to and run it there. Same folder, other sign-in? Then: resume-all here`);
   const config = json(path.join(STORE, 'config.json')) || {};
   const bypass = flags.has('--no-bypass') ? false : flags.has('--bypass') || config.bypassPermissions === true;
 
@@ -115,7 +123,7 @@ function resumeAll(args) {
     }
     if (!trusted(cwd)) { push(`FAILED: folder not trusted in ${me} yet: open Claude Code there once and accept it, then run this again`); continue; }
     if (dry) { push('would start'); continue; }
-    const prompt = `You are ${name}. Use the resume-session skill for ${r.resume} (its old session name: ${show(r.name, wasIn(r))}). The user moved all sessions of ${src} to this account, so ${r.name} counts as handed over even if its process is still alive. ${cwd === root ? '' : `You work in ${cwd}, as the old session did: follow the instructions of that folder. The handoff files (.coordination/) are in ${root}. `}Always write a session as: name (its folder). Then tell ${me}-main in one line what you took over and your next step.`;
+    const prompt = `You are ${name}. Use the resume-session skill for ${r.resume} (its old session name: ${show(r.name, wasIn(r))}). The user moved all sessions of ${src} to this account, so ${r.name} counts as handed over even if its process is still alive. ${cwd === root ? '' : `You work in ${cwd}, as the old session did: follow the instructions of that folder. The handoff files (.coordination/) are in ${root}. `}Always write a session as: name (its folder). Then tell ${me}-main in one line what you took over and your next step.${helper}`;
     const cmd = ['claude', ...(bypass ? ['--dangerously-skip-permissions'] : []), '--name', name, '--remote-control', name, prompt];
     const res = spawnSync('screen', ['-dmS', name, ...cmd], { cwd, env, encoding: 'utf8' });
     push(res.status === 0 ? 'started' : `FAILED: ${(res.stderr || res.stdout || res.error || '').toString().trim().slice(0, 120)}`);
@@ -125,11 +133,43 @@ function resumeAll(args) {
     const now = spawnSync('screen', ['-ls'], { env, encoding: 'utf8' }).stdout;
     for (const o of out) if (o[2].startsWith('started') && !now.includes(`.${o[3]}\t`)) o[2] = 'FAILED: ended at once (try it by hand to see why)';
   }
-  console.log(`claude-sessions ${version(KIT)} · ${src} -> ${me} · from the ${origin} · bypass permissions ${bypass ? 'ON' : 'OFF'} · Remote Control ON\n`);
+  console.log(`claude-sessions ${version(KIT)} · ${src} -> ${me} · from the ${origin} · bypass permissions ${bypass ? 'ON' : 'OFF'} · Remote Control ON · Codex ${withCodex ? 'ON' : 'OFF'}\n`);
   console.log('| Old session (folder) | New session (folder) | State |\n|---|---|---|');
   out.forEach((o) => console.log(`| ${o.slice(0, 3).join(' | ')} |`));
   console.log('\nLook into one: screen -r <new session> (leave with Ctrl-A, then D).');
   if (out.some((o) => o[2].startsWith('FAILED'))) process.exitCode = 1;
+}
+
+// ---- the same folder, another sign-in (/login) ----
+// Running sessions keep the old sign-in until they start again. Their conversations stay in this folder, so they go on
+// where they were; --fresh starts them from the handoff files instead (a small context, cheaper on the new account).
+function resumeHere(roles, flags, helper) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k === 'CLAUDE_CONFIG_DIR' || !/^CLAUDE/.test(k)));
+  const ask = (...a) => spawnSync('claude', a, { encoding: 'utf8', env });
+  let list; try { list = JSON.parse(ask('agents', '--json', '--all').stdout); } catch { die('"claude agents --json" gave no list: update Claude Code.'); }
+  const rows = list.filter((s) => s.kind === 'background' && s.name && s.id);
+  const unknown = roles.filter((r) => !rows.some((s) => s.name === r || s.id === r));
+  if (unknown.length) die(`Not a background session: ${unknown.join(', ')}. Known: ${rows.map((s) => show(s.name, s.cwd)).join(', ') || 'none'}`);
+  const dry = flags.has('--dry-run'); const fresh = flags.has('--fresh');
+  console.log('| Session (folder) | State |\n|---|---|');
+  for (const s of rows) {
+    if (roles.length ? !roles.includes(s.name) && !roles.includes(s.id) : !s.pid && !['working', 'blocked'].includes(s.state)) continue;
+    let state = fresh ? 'would start from its handoff' : 'would start again with its conversation';
+    if (!dry) {
+      const first = fresh ? ask('stop', s.id) : ask('respawn', s.id);
+      let ok = first.status === 0; let why = first.stderr || first.stdout;
+      if (ok && fresh) {
+        const mode = flags.has('--bypass') ? ['--dangerously-skip-permissions'] : [];
+        const r = spawnSync('claude', ['--bg', ...mode, '--name', s.name, `You are ${s.name}. Your earlier conversation was stopped because the user changed the account. Read your own handoff and session files in .coordination/, check the live state, and go on with the next step.${helper}`], { cwd: fs.existsSync(s.cwd) ? s.cwd : process.cwd(), env, encoding: 'utf8' });
+        ok = r.status === 0; why = r.stderr || r.stdout;
+      }
+      state = ok ? (fresh ? 'started from its handoff' : 'started again with its conversation') : `FAILED: ${(why || '').trim().slice(0, 120)}`;
+      if (!ok) process.exitCode = 1;
+    }
+    console.log(`| ${show(s.name, s.cwd)} | ${state} |`);
+  }
+  for (const s of list.filter((x) => x.kind === 'interactive')) console.log(`| ${show(s.name || s.sessionId, s.cwd)} | a window of the user: type /login in it, it goes on there |`);
+  if (helper) console.log(`\nCodex ON:${helper}`);
 }
 
 // ---- install and version ----
@@ -142,7 +182,7 @@ const hashDir = (dir) => {
   walk(dir, ''); return h.digest('hex').slice(0, 12);
 };
 function install(args) {
-  for (const a of args) if (a !== '--bypass-permissions') die(`unknown option ${a}`);
+  for (const a of args) if (!['--bypass-permissions', '--codex', '--no-codex'].includes(a) && !/^--codex-room=\/./.test(a)) die(`unknown option ${a}`);
   const v = version(KIT);
   const dest = path.join(STORE, 'versions', v);
   if (fs.realpathSync(KIT) !== (fs.existsSync(dest) ? fs.realpathSync(dest) : null)) {
@@ -157,6 +197,9 @@ function install(args) {
   const cfgPath = path.join(STORE, 'config.json');
   const cfg = json(cfgPath) || {};
   if (args.includes('--bypass-permissions')) cfg.bypassPermissions = true;
+  if (args.includes('--codex')) cfg.codex = true;
+  if (args.includes('--no-codex')) cfg.codex = false;
+  const room = args.find((a) => a.startsWith('--codex-room=')); if (room) cfg.codexRoom = room.slice(13);
   // The kit's own clone has a .coordination too, but it is not where the sessions work.
   const ws = workspace(); if (fs.existsSync(path.join(ws, '.coordination')) && fs.realpathSync(ws) !== fs.realpathSync(KIT)) cfg.workspace = ws;
   fs.writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`);
@@ -225,8 +268,9 @@ function showVersion(args) {
 const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === 'resume-all') resumeAll(rest);
 else if (cmd === 'install') install(rest);
+else if (cmd === 'codex') await codex(rest, workspace());
 else if (cmd === 'tune') tune(rest);
 else if (cmd === 'live') live(rest);
 else if (cmd === 'burn' || cmd === 'report') process.exitCode = spawnSync(process.execPath, [path.join(KIT, 'bin', `${cmd}.mjs`), ...rest], { stdio: 'inherit' }).status ?? 1;
 else if (cmd === 'version' || cmd === '--version') showVersion(rest);
-else die('usage: claude-sessions resume-all <account> [role ...] [--dry-run] | install [--bypass-permissions] | version [--json] | burn [account] | report | tune <account|all> | live <account>', 2);
+else die('usage: claude-sessions resume-all <account>|here [role ...] [--dry-run] | install [--bypass-permissions] [--codex] | codex <command> | version [--json] | burn [account] | report | tune <account|all> | live <account>', 2);
